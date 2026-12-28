@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#071120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Telepharma" />
+  <link rel="manifest" href="manifest.json" />
+  <title>TELEPHARMA CARE — Mobile Patient Client</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', 'Plus Jakarta Sans', sans-serif; }
+    @keyframes status-blink {
+      0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); }
+      50% { opacity: 0.78; transform: scale(1.02); box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+    }
+    @keyframes urgent-blink {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.8); }
+      50% { opacity: 0.75; box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+    }
+    .status-blink-active { animation: status-blink 1.1s infinite; }
+    .status-blink-alert { animation: urgent-blink 0.9s infinite; }
+    .no-select-hold { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  </style>
+</head>
+<body class="bg-[#071120] sm:bg-slate-200 min-h-[100dvh] h-[100dvh] flex flex-col items-center justify-center p-0 sm:p-4 overflow-hidden">
+  <div class="w-full max-w-[460px] bg-white rounded-none sm:rounded-[2.2rem] shadow-2xl border-0 sm:border-[7px] border-[#071120] overflow-hidden flex flex-col h-[100dvh] sm:h-[94vh] relative">
+    <div class="bg-[#071120] text-white px-4 py-2.5 flex items-center justify-between text-xs">
+      <div class="flex items-center gap-1.5">
+        <span id="top-live-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        <span class="font-bold text-[#D4AF37] tracking-wider">TELEPHARMA CARE</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="switchPatientLang('th')" id="pat-lang-th" class="px-2 py-0.5 rounded font-bold">TH</button>
+        <button onclick="switchPatientLang('en')" id="pat-lang-en" class="px-2 py-0.5 rounded font-bold">EN</button>
+        <select id="patient-account-select" onchange="switchAccount(this.value)" class="bg-slate-800 text-white border border-slate-700 rounded px-1.5 py-0.5 text-xs"></select>
+      </div>
+    </div>
+
+    <div class="bg-[#0B3B49] text-white px-4 py-1.5 flex items-center justify-between text-[11px] border-b border-teal-900">
+      <span id="ui-pat-bg-status" class="text-teal-200 font-medium">โหมดเฝ้าระวังพื้นหลัง: ทำงานตลอดเวลา</span>
+      <button onclick="installToHomeScreen()" id="btn-install-app" class="bg-[#D4AF37] text-slate-950 font-bold px-2.5 py-0.5 rounded shadow-sm transition">+ เพิ่มไอคอนลงมือถือ</button>
+    </div>
+
+    <div class="bg-gradient-to-r from-[#0E223D] to-[#0B3B49] text-white px-6 py-4">
+      <div class="flex justify-between items-center text-xs text-[#E5C158]">
+        <span id="ui-pat-header-lbl" class="tracking-wide uppercase font-semibold">บริการเภสัชกรรมทางไกลส่วนบุคคล</span>
+        <div class="flex items-center gap-1.5">
+          <span id="pat-queue" class="bg-amber-500 text-slate-950 px-2 py-0.5 rounded font-extrabold">Q-101</span>
+          <span id="pat-hn" class="bg-white/15 text-white px-2 py-0.5 rounded font-semibold">HN-69001</span>
+        </div>
+      </div>
+      <div id="pat-name" class="text-2xl font-bold truncate mt-1">คุณสมชาย ใจดี</div>
+      <div id="pat-disease" class="text-xs text-slate-200 mt-0.5">ข้อมูลทางคลินิก: ความดันโลหิตสูง, เบาหวาน</div>
+    </div>
+
+    <div class="bg-[#071120] text-white px-3 py-2 flex items-center justify-between gap-2 text-xs border-b border-slate-800">
+      <div class="flex items-center gap-1.5">
+        <!-- Single slot: Call <-> Hang Up -->
+        <button onclick="togglePatientVoice()" id="btn-pat-voice" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg shadow transition text-[11px] whitespace-nowrap">CALL / โทร</button>
+        <button onclick="hangupPatientCall()" id="btn-pat-hangup" class="hidden bg-red-600 hover:bg-red-500 text-white font-bold px-3 py-1.5 rounded-lg shadow transition text-[11px] whitespace-nowrap">วางสาย</button>
+      </div>
+
+      <!-- Compact SOS hold button moved to top bar -->
+      <button id="btn-pat-sos" type="button" onmousedown="startSosHold()" onmouseup="cancelSosHold()" onmouseleave="cancelSosHold()" ontouchstart="startSosHold()" ontouchend="cancelSosHold()" ontouchcancel="cancelSosHold()" oncontextmenu="event.preventDefault()" class="no-select-hold relative overflow-hidden bg-red-700 hover:bg-red-800 active:scale-95 text-white font-bold px-2.5 py-1.5 rounded-lg shadow border border-red-400/50 flex items-center gap-1.5 text-[11px] whitespace-nowrap">
+        <div id="sos-hold-progress" class="absolute inset-y-0 left-0 bg-red-950/75 transition-all duration-100 pointer-events-none" style="width: 0%"></div>
+        <span class="relative z-10 text-xs">🚨</span>
+        <span id="ui-pat-sos-title" class="relative z-10 tracking-wide">SOS</span>
+        <span id="sos-hold-countdown" class="relative z-10 text-[9px] font-bold bg-black/40 px-1.5 py-0.5 rounded text-amber-200">0/10วิ</span>
+      </button>
+
+      <div class="flex items-center gap-1">
+        <span class="text-[10px] text-slate-400 hidden sm:inline">VOL</span>
+        <input type="range" min="0" max="100" value="95" oninput="voiceEngine.setSpeakerVolume(this.value)" class="w-12 sm:w-14 accent-[#D4AF37]">
+      </div>
+    </div>
+
+    <div id="screen-home" class="flex-1 px-4 py-5 flex flex-col justify-between bg-slate-50 overflow-y-auto">
+      <div class="flex-1 flex flex-col items-center justify-center">
+        <button id="btn-pat-call" onclick="pressCall()" class="w-full max-w-[300px] bg-[#0E223D] hover:bg-slate-800 active:scale-95 text-white rounded-3xl py-7 px-6 shadow-xl flex flex-col items-center justify-center gap-2 transition border-b-[6px] border-[#071120]">
+          <div class="w-16 h-16 rounded-full bg-[#D4AF37]/20 border-2 border-[#D4AF37] flex items-center justify-center text-3xl text-[#D4AF37] shadow-inner">📞</div>
+          <div id="ui-pat-call-title" class="text-3xl font-extrabold tracking-widest text-white">CALL</div>
+          <div id="ui-pat-call-sub" class="text-xs sm:text-sm font-medium text-[#E5C158] text-center">โทรปรึกษาเภสัชกรประจำตัว</div>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5 pt-3.5 border-t border-slate-200 mt-2">
+        <button id="btn-pat-chat-menu" onclick="showScreen('chat')" class="bg-white hover:bg-slate-100 border border-slate-300 rounded-2xl py-3 px-2 text-center shadow-sm transition flex flex-col items-center justify-center">
+          <div class="text-2xl mb-1">💬</div>
+          <div id="ui-pat-chat-menu" class="text-[11px] leading-tight font-bold text-slate-800">แชท / ส่งรูปซองยา</div>
+        </button>
+        <button id="btn-pat-drugs-menu" onclick="showMyDrugs()" class="bg-white hover:bg-slate-100 border border-slate-300 rounded-2xl py-3 px-2 text-center shadow-sm transition flex flex-col items-center justify-center">
+          <div class="text-2xl mb-1">💊</div>
+          <div id="ui-pat-drugs-menu" class="text-[11px] leading-tight font-bold text-slate-800">รายการยาของฉัน</div>
+        </button>
+        <button id="btn-pat-appt-menu" onclick="showMyAppointments()" class="bg-white hover:bg-slate-100 border border-slate-300 rounded-2xl py-3 px-2 text-center shadow-sm transition flex flex-col items-center justify-center">
+          <div class="text-2xl mb-1">🎫</div>
+          <div id="ui-pat-appt-menu" class="text-[11px] leading-tight font-bold text-slate-800">คิว & นัดหมายของฉัน</div>
+        </button>
+      </div>
+    </div>
+
+    <div id="screen-chat" class="hidden flex-1 flex flex-col bg-slate-100 overflow-hidden">
+      <div class="bg-white px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+        <button onclick="showScreen('home')" id="ui-pat-back-1" class="bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold px-3.5 py-1.5 rounded-xl text-sm">กลับหน้าหลัก</button>
+        <span id="ui-pat-chat-hdr" class="font-bold text-sm text-[#0E223D] truncate">ห้องปรึกษาเภสัชกรคลินิก</span>
+        <button onclick="hangupPatientCall()" id="btn-chat-hangup" class="hidden bg-red-600 hover:bg-red-700 text-white font-bold px-3 py-1.5 rounded-xl text-xs shadow">วางสาย</button>
+      </div>
+      <div id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+      <div class="p-3 bg-white border-t border-slate-200 flex items-center gap-2">
+        <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 border border-slate-300 px-3 py-2.5 rounded-xl text-sm font-bold text-slate-800">รูปถ่าย<input type="file" accept="image/*" class="hidden" onchange="handlePhoto(event)"></label>
+        <input type="text" id="msg-input" onkeypress="if(event.key==='Enter') sendMsg()" placeholder="พิมพ์ข้อความ..." class="flex-1 border border-slate-300 rounded-xl px-3.5 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-[#0E223D]">
+        <button onclick="sendMsg()" id="ui-pat-send" class="bg-[#0E223D] text-[#E5C158] font-bold px-4 py-2.5 rounded-xl text-sm">ส่ง</button>
+      </div>
+    </div>
+
+    <div id="screen-drugs" class="hidden flex-1 flex flex-col bg-slate-50 overflow-hidden">
+      <div class="bg-white px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <button onclick="showScreen('home')" id="ui-pat-back-2" class="bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold px-3.5 py-1.5 rounded-xl text-sm">กลับหน้าหลัก</button>
+        <span id="ui-pat-drug-hdr" class="font-bold text-sm text-[#0E223D]">รายการยาตามใบสั่งแพทย์</span>
+      </div>
+      <div id="drug-list-box" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+    </div>
+
+    <div id="screen-appts" class="hidden flex-1 flex flex-col bg-slate-50 overflow-hidden">
+      <div class="bg-white px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <button onclick="showScreen('home')" id="ui-pat-back-3" class="bg-slate-200 hover:bg-slate-300 text-slate-900 font-bold px-3.5 py-1.5 rounded-xl text-sm">กลับหน้าหลัก</button>
+        <span id="ui-pat-appt-hdr" class="font-bold text-sm text-[#0E223D]">บัตรคิวและตารางนัดหมาย</span>
+      </div>
+      <div id="pat-appt-box" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+    </div>
+
+    <div id="incoming-call-overlay" class="hidden absolute inset-0 bg-[#071120]/95 text-white flex flex-col items-center justify-center p-6 text-center z-30">
+      <div class="w-24 h-24 bg-emerald-600 rounded-full flex items-center justify-center text-5xl mb-5 animate-bounce shadow-lg">📞</div>
+      <div id="ui-inc-title" class="text-sm text-[#D4AF37] font-bold tracking-wider uppercase">สายเรียกเข้าจากศูนย์เภสัชกรรม</div>
+      <div id="ui-inc-sub" class="text-2xl font-extrabold mt-1 mb-2">เภสัชกรกำลังติดต่อคุณ</div>
+      <p id="ui-inc-hint" class="text-sm text-slate-300 mb-8">กดปุ่มสีเขียวเพื่อรับสายสนทนาเสียง 2 ทาง</p>
+      <div class="flex flex-col w-full gap-3.5">
+        <button onclick="answerCall()" id="ui-inc-answer" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xl font-extrabold py-4 rounded-2xl shadow-lg">รับสายสนทนาทันที</button>
+        <button onclick="dismissCall()" id="ui-inc-decline" class="w-full bg-red-700 hover:bg-red-600 text-white text-base font-bold py-3.5 rounded-2xl">ปฏิเสธสาย</button>
+      </div>
+    </div>
+
+    <div id="queue-called-overlay" class="hidden absolute inset-0 bg-[#0E223D]/95 text-white flex flex-col items-center justify-center p-6 text-center z-30">
+      <div class="px-6 py-3 rounded-2xl bg-[#D4AF37] text-slate-950 text-4xl font-extrabold mb-4 shadow-xl" id="overlay-queue-num">Q-101</div>
+      <div id="ui-q-banner-title" class="text-2xl font-bold text-white mb-2">ถึงคิวเข้ารับบริการของท่านแล้ว</div>
+      <p class="text-sm text-slate-300 mb-8">กรุณากดปุ่มด้านล่างเพื่อเข้าห้องปรึกษาเภสัชกร</p>
+      <button onclick="acknowledgeQueue()" id="ui-q-ack-btn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xl font-extrabold py-4 rounded-2xl shadow-lg">รับทราบ / เข้าห้องปรึกษา</button>
+    </div>
+  </div>
+
+  <script src="shared.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('pid')) setSelectedPatientId(params.get('pid'), false);
+
+    let deferredPrompt = null;
+    if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault(); deferredPrompt = e; updateAlertBlinkStates();
+    });
+
+    function installToHomeScreen() {
+      if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt = null; updateAlertBlinkStates(); }
+      else {
+        alert(getCurrentLang() === 'en'
+          ? 'To install Telepharma icon on your phone:\n• Android Chrome: Tap 3 dots (⋮) -> "Add to Home screen"\n• iPhone Safari: Tap Share (↑) -> "Add to Home Screen"'
+          : 'วิธีติดตั้งไอคอนแอป TELEPHARMA บนหน้าจอมือถือ:\n• Android (Chrome): แตะปุ่มเมนู 3 จุด (⋮) มุมขวาบน -> เลือก "เพิ่มลงในหน้าจอหลัก"\n• iPhone (Safari): แตะปุ่มแชร์ด้านล่าง -> เลือก "เพิ่มไปยังหน้าจอโฮม"');
+      }
+    }
+
+    function triggerBackgroundNotification(title, body) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({ type: 'SHOW_MEDICAL_NOTIFICATION', title, body });
+        } else { try { new Notification(title, { body }); } catch (e) {} }
+      }
+    }
+
+    const SOS_HOLD_DURATION_MS = 10000;
+    let sosHoldStart = null, sosHoldTimer = null, sosTriggered = false;
+
+    function updateSosHoldVisual(elapsedMs) {
+      const clamped = Math.max(0, Math.min(SOS_HOLD_DURATION_MS, elapsedMs));
+      const pct = (clamped / SOS_HOLD_DURATION_MS) * 100;
+      const remainingSec = Math.max(0, Math.ceil((SOS_HOLD_DURATION_MS - clamped) / 1000));
+      const elapsedSec = Math.floor(clamped / 1000);
+      const bar = document.getElementById('sos-hold-progress');
+      const label = document.getElementById('sos-hold-countdown');
+      if (bar) bar.style.width = pct + '%';
+      if (!label) return;
+      if (elapsedMs > 0 && !sosTriggered) {
+        label.innerText = getCurrentLang() === 'en'
+          ? `${elapsedSec}/10s`
+          : `${elapsedSec}/10วิ`;
+      } else {
+        label.innerText = getCurrentLang() === 'en' ? '0/10s' : '0/10วิ';
+      }
+    }
+
+    function startSosHold() {
+      sosTriggered = false; sosHoldStart = Date.now();
+      clearInterval(sosHoldTimer); updateSosHoldVisual(0);
+      sosHoldTimer = setInterval(() => {
+        if (!sosHoldStart) return;
+        const elapsed = Date.now() - sosHoldStart;
+        updateSosHoldVisual(elapsed);
+        if (elapsed >= SOS_HOLD_DURATION_MS && !sosTriggered) {
+          sosTriggered = true; clearInterval(sosHoldTimer); sosHoldTimer = null; sosHoldStart = null;
+          updateSosHoldVisual(0); pressSOS();
+        }
+      }, 100);
+    }
+
+    function cancelSosHold() {
+      if (sosHoldTimer) { clearInterval(sosHoldTimer); sosHoldTimer = null; }
+      sosHoldStart = null; updateSosHoldVisual(0);
+    }
+
+    function getPatientCallStatus(patientId) {
+      const s = getCallSession();
+      if (!patientId || s.patientId !== patientId) return 'idle';
+      return s.status || 'idle';
+    }
+
+    function isCallActiveForPatient(patientId) {
+      return getPatientCallStatus(patientId) === 'active';
+    }
+
+    function updateAlertBlinkStates() {
+      const p = getActivePatient();
+      const voiceBtn = document.getElementById('btn-pat-voice');
+      const hangupBtn = document.getElementById('btn-pat-hangup');
+      const chatHangupBtn = document.getElementById('btn-chat-hangup');
+      const apptBtn = document.getElementById('btn-pat-appt-menu');
+      const incAnswerBtn = document.getElementById('ui-inc-answer');
+      const qAckBtn = document.getElementById('ui-q-ack-btn');
+      const topDot = document.getElementById('top-live-dot');
+
+      const s = getCallSession();
+      const status = p ? getPatientCallStatus(p.id) : 'idle';
+      const isRingingFromPharm = status === 'ringing' && s.caller === 'pharmacist';
+      const isRingingFromPat = status === 'ringing' && (s.caller === 'patient' || s.caller === 'patient-sos');
+      const isActive = status === 'active';
+
+      const incOverlay = document.getElementById('incoming-call-overlay');
+      if (incOverlay) {
+        incOverlay.classList.toggle('hidden', !isRingingFromPharm);
+      }
+
+      const showHangupSlot = isActive || isRingingFromPat;
+      if (voiceBtn) {
+        // Same slot: show CALL only when idle (no blink). Hide when ringing or active.
+        voiceBtn.classList.toggle('hidden', showHangupSlot || isRingingFromPharm);
+        voiceBtn.classList.remove('status-blink-active', 'status-blink-alert');
+        voiceBtn.innerText = getCurrentLang() === 'en' ? 'CALL' : 'CALL / โทร';
+      }
+      if (hangupBtn) {
+        // Same slot: show Hang Up / Cancel Call when ringing or active, with blink
+        hangupBtn.classList.toggle('hidden', !showHangupSlot);
+        hangupBtn.classList.toggle('status-blink-alert', showHangupSlot);
+        hangupBtn.innerText = isRingingFromPat
+          ? (getCurrentLang() === 'en' ? 'Cancel Call' : 'ยกเลิกสาย')
+          : (getCurrentLang() === 'en' ? 'Hang Up' : 'วางสาย');
+      }
+      if (chatHangupBtn) {
+        chatHangupBtn.classList.toggle('hidden', !showHangupSlot);
+        chatHangupBtn.classList.toggle('status-blink-alert', showHangupSlot);
+        chatHangupBtn.innerText = isRingingFromPat
+          ? (getCurrentLang() === 'en' ? 'Cancel Call' : 'ยกเลิกสาย')
+          : (getCurrentLang() === 'en' ? 'Hang Up' : 'วางสาย');
+      }
+      const homeCallBtn = document.getElementById('btn-pat-call');
+      if (homeCallBtn) {
+        homeCallBtn.classList.toggle('hidden', isActive || isRingingFromPat || isRingingFromPharm);
+      }
+      const isLive = isActive || isRingingFromPat || isRingingFromPharm;
+
+      const isQueueCalled = Boolean(p && p.queueStatus === 'called');
+      if (apptBtn) apptBtn.classList.toggle('status-blink-alert', isQueueCalled);
+
+      const incOverlayVisible = !document.getElementById('incoming-call-overlay').classList.contains('hidden');
+      const qOverlayVisible = !document.getElementById('queue-called-overlay').classList.contains('hidden');
+      const qNumBadge = document.getElementById('overlay-queue-num');
+      if (qNumBadge) qNumBadge.classList.toggle('status-blink-alert', qOverlayVisible);
+      if (incAnswerBtn) incAnswerBtn.classList.toggle('status-blink-active', incOverlayVisible);
+      if (qAckBtn) qAckBtn.classList.toggle('status-blink-active', qOverlayVisible);
+      if (topDot) topDot.classList.toggle('status-blink-alert', isLive || isQueueCalled || incOverlayVisible || qOverlayVisible);
+    }
+
+    function applyPatientLangUI() {
+      const lang = getCurrentLang();
+      document.getElementById('pat-lang-th').className = lang === 'th' ? 'px-2 py-0.5 rounded font-bold bg-[#D4AF37] text-slate-950' : 'px-2 py-0.5 rounded font-bold text-slate-300';
+      document.getElementById('pat-lang-en').className = lang === 'en' ? 'px-2 py-0.5 rounded font-bold bg-[#D4AF37] text-slate-950' : 'px-2 py-0.5 rounded font-bold text-slate-300';
+      document.getElementById('ui-pat-bg-status').innerText = t('patBgActive');
+      document.getElementById('ui-pat-header-lbl').innerText = t('patHeaderLabel');
+      document.getElementById('ui-pat-call-title').innerText = t('patCallTitle');
+      document.getElementById('ui-pat-call-sub').innerText = t('patCallSub');
+      document.getElementById('ui-pat-sos-title').innerText = t('patSosTitle');
+      const sosSubEl = document.getElementById('ui-pat-sos-sub'); if (sosSubEl) sosSubEl.innerText = t('patSosSub');
+      document.getElementById('ui-pat-chat-menu').innerText = t('patChatMenu');
+      document.getElementById('ui-pat-drugs-menu').innerText = t('patDrugsMenu');
+      document.getElementById('ui-pat-appt-menu').innerText = t('patApptMenu');
+      document.getElementById('ui-pat-back-1').innerText = t('patBackHome');
+      document.getElementById('ui-pat-back-2').innerText = t('patBackHome');
+      document.getElementById('ui-pat-back-3').innerText = t('patBackHome');
+      document.getElementById('ui-pat-chat-hdr').innerText = t('patChatHeader');
+      document.getElementById('ui-pat-drug-hdr').innerText = t('patDrugHeader');
+      document.getElementById('ui-pat-appt-hdr').innerText = t('patApptHeader');
+      document.getElementById('ui-inc-title').innerText = t('patIncomingTitle');
+      document.getElementById('ui-inc-sub').innerText = t('patIncomingSub');
+      document.getElementById('ui-inc-hint').innerText = t('patIncomingHint');
+      document.getElementById('ui-inc-answer').innerText = t('patAnswerBtn');
+      document.getElementById('ui-inc-decline').innerText = t('patDeclineBtn');
+      document.getElementById('ui-q-banner-title').innerText = t('patQueueBannerTitle');
+      document.getElementById('ui-q-ack-btn').innerText = t('patAckQueueBtn');
+      document.getElementById('ui-pat-send').innerText = t('sendBtn');
+      updateAlertBlinkStates();
+      updateSosHoldVisual(sosHoldStart ? Date.now() - sosHoldStart : 0);
+    }
+
+    function switchPatientLang(lang) { setCurrentLang(lang, true); applyPatientLangUI(); renderPatientApp(); }
+    const voiceEngine = new ClinicalVoiceEngine(() => updateAlertBlinkStates(), () => {});
+
+    async function togglePatientVoice() {
+      const p = getActivePatient();
+      if (!p) return;
+      const status = getPatientCallStatus(p.id);
+      if (status === 'active' || status === 'ringing') { hangupPatientCall(); return; }
+      await pressCall();
+    }
+
+    function hangupPatientCall(silent = false) {
+      const p = getActivePatient();
+      const status = p ? getPatientCallStatus(p.id) : 'idle';
+      voiceEngine.stopVoice(false);
+      playHospitalChime('hangup');
+      if (p) {
+        setPatientAlertState(p.id, null, false);
+        if (!silent && (status === 'active' || status === 'ringing')) {
+          appendPatientMessage(p.id, 'patient', getCurrentLang() === 'en' ? 'Patient ended the call.' : 'ผู้ป่วยกดวางสาย / สิ้นสุดการสนทนาแล้ว', null, false);
+        }
+      }
+      setCallSession('idle', null, null, true);
+      channel.postMessage({ type: 'CALL_ENDED', patientId: p ? p.id : null, by: 'patient' });
+      updateAlertBlinkStates(); renderPatientApp();
+    }
+
+    function declineIncomingCall() {
+      document.getElementById('incoming-call-overlay').classList.add('hidden');
+      const p = getActivePatient();
+      voiceEngine.stopVoice(false);
+      playHospitalChime('hangup');
+      if (p) {
+        setPatientAlertState(p.id, null, false);
+        appendPatientMessage(p.id, 'patient', getCurrentLang() === 'en' ? 'Patient declined the incoming call.' : 'ผู้ป่วยปฏิเสธสายเรียกเข้า', null, false);
+      }
+      setCallSession('declined', p ? p.id : null, 'patient', true);
+      channel.postMessage({ type: 'CALL_ENDED', patientId: p ? p.id : null, by: 'patient-decline' });
+      updateAlertBlinkStates(); renderPatientApp();
+    }
+
+    function getActivePatient() { return findPatientById(loadPatients(), getSelectedPatientId()); }
+
+    function renderPatientApp() {
+      const list = loadPatients();
+      const p = getActivePatient();
+      if (!p) return;
+      document.getElementById('patient-account-select').innerHTML = list.map(item => `<option value="${item.id}" ${item.id === p.id ? 'selected' : ''}>คุณ${item.fname}</option>`).join('');
+      document.getElementById('pat-hn').innerText = p.hn;
+      document.getElementById('pat-queue').innerText = p.queueNo || 'Q-101';
+      document.getElementById('pat-name').innerText = `คุณ${p.fname} ${p.lname}`;
+      document.getElementById('pat-disease').innerText = `${t('patDiseasePrefix')} ${p.disease || '-'}`;
+
+      const drugs = p.drugHistoryFolder || [];
+      document.getElementById('drug-list-box').innerHTML = drugs.length === 0
+        ? `<div class="text-slate-500 text-center p-6">ยังไม่มีรายการยา</div>`
+        : drugs.map(d => `<div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"><div class="font-bold text-base text-[#0E223D]">${d.drugName}</div><div class="text-sm text-slate-800 mt-1">${d.regimen}</div><div class="text-xs text-slate-500 mt-2">วันที่จ่ายยา: ${d.date} • จำนวน: ${d.qty}</div></div>`).join('');
+
+      const apts = loadAppointments().filter(a => a.patientId === p.id);
+      document.getElementById('pat-appt-box').innerHTML = `
+        <div class="bg-[#0E223D] text-white rounded-2xl p-4 shadow">
+          <div class="text-xs text-[#D4AF37] uppercase font-bold">บัตรคิวปัจจุบันของคุณ</div>
+          <div class="text-3xl font-extrabold mt-1">${p.queueNo || 'Q-101'}</div>
+          <div class="text-xs text-slate-300 mt-1">สถานะ: ${p.queueStatus === 'called' ? 'ถึงคิวของคุณแล้ว กรุณาเข้าห้องปรึกษา' : 'กำลังรอเรียกคิว'}</div>
+        </div>
+      ` + apts.map(a => `<div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"><div class="flex justify-between font-bold text-sm text-[#0E223D]"><span>นัดหมายวันที่ ${a.date} เวลา ${a.time} น.</span><span class="text-amber-700">${a.queueNo}</span></div><div class="text-xs text-slate-700 mt-1">${a.topic}</div></div>`).join('');
+
+      const chatBox = document.getElementById('chat-box');
+      chatBox.innerHTML = (p.messages || []).map(m => {
+        const isPat = m.sender === 'patient';
+        const imgHtml = m.image ? `<img src="${m.image}" class="mt-2 rounded-xl max-h-52 border object-contain bg-white">` : '';
+        return `<div class="flex ${isPat ? 'justify-end' : 'justify-start'}"><div class="max-w-[85%] rounded-2xl px-4 py-3 shadow-sm ${isPat ? 'bg-[#0E223D] text-white rounded-br-none' : 'bg-white border border-slate-300 text-slate-900 rounded-bl-none'}"><div class="text-xs opacity-75 mb-0.5">${isPat ? 'ฉัน' : 'Clinical Pharmacist'} • ${m.time}</div><div class="text-base leading-relaxed whitespace-pre-line">${m.text}</div>${imgHtml}</div></div>`;
+      }).join('');
+      chatBox.scrollTop = chatBox.scrollHeight;
+      updateAlertBlinkStates();
+    }
+
+    function switchAccount(id) { if (voiceEngine.isActive) voiceEngine.stopVoice(false); setSelectedPatientId(id, true); renderPatientApp(); }
+    function showScreen(name) { ['screen-home', 'screen-chat', 'screen-drugs', 'screen-appts'].forEach(id => document.getElementById(id).classList.add('hidden')); document.getElementById('screen-' + name).classList.remove('hidden'); updateAlertBlinkStates(); }
+    function showMyDrugs() { renderPatientApp(); showScreen('drugs'); }
+    function showMyAppointments() { renderPatientApp(); showScreen('appts'); }
+
+    async function pressCall() {
+      const p = getActivePatient(); if (!p) return;
+      appendPatientMessage(p.id, 'patient', 'กดปุ่ม CALL กำลังโทรหาเภสัชกร...', null, false);
+      setPatientAlertState(p.id, 'call', false);
+      setCallSession('ringing', p.id, 'patient', true);
+      channel.postMessage({ type: 'PATIENT_ALERT', alertType: 'call', patientId: p.id });
+      playHospitalChime('call');
+      renderPatientApp(); showScreen('chat');
+    }
+
+    async function pressSOS() {
+      const p = getActivePatient(); if (!p) return;
+      appendPatientMessage(p.id, 'patient', 'กดปุ่ม SOS ค้างครบ 10 วินาที กำลังโทรแจ้งเหตุฉุกเฉิน!', null, false);
+      setPatientAlertState(p.id, 'sos', false);
+      setCallSession('ringing', p.id, 'patient-sos', true);
+      channel.postMessage({ type: 'PATIENT_ALERT', alertType: 'sos', patientId: p.id });
+      playHospitalChime('sos');
+      renderPatientApp(); showScreen('chat');
+    }
+
+    function sendMsg() {
+      const input = document.getElementById('msg-input'); const text = input.value.trim(); const p = getActivePatient();
+      if (!text || !p) return;
+      appendPatientMessage(p.id, 'patient', text, null, true); input.value = ''; renderPatientApp();
+    }
+
+    function handlePhoto(e) {
+      const file = e.target.files && e.target.files[0]; const p = getActivePatient();
+      if (!file || !p) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) { appendPatientMessage(p.id, 'patient', 'ส่งรูปภาพติดตามอาการ / ซองยา', ev.target.result, true); renderPatientApp(); };
+      reader.readAsDataURL(file);
+    }
+
+    async function answerCall() {
+      document.getElementById('incoming-call-overlay').classList.add('hidden');
+      const p = getActivePatient(); if (!p) return;
+      appendPatientMessage(p.id, 'patient', 'ผู้ป่วยกดรับสายเภสัชกรแล้ว', null, false);
+      setCallSession('active', p.id, 'pharmacist', true);
+      channel.postMessage({ type: 'CALL_ACCEPTED', patientId: p.id, by: 'patient' });
+      if (!voiceEngine.isActive) await voiceEngine.startVoice(true);
+      renderPatientApp(); showScreen('chat'); updateAlertBlinkStates();
+    }
+
+    function dismissCall() { declineIncomingCall(); }
+    function acknowledgeQueue() { document.getElementById('queue-called-overlay').classList.add('hidden'); renderPatientApp(); showScreen('chat'); updateAlertBlinkStates(); }
+
+    channel.onmessage = (event) => {
+      const msg = event.data || {};
+      if (['DB_UPDATED', 'PATIENT_SELECTED', 'APPT_UPDATED', 'ALERTS_UPDATED'].includes(msg.type)) renderPatientApp();
+      if (msg.type === 'LANG_CHANGED') { applyPatientLangUI(); renderPatientApp(); }
+      if (msg.type === 'CALL_STATE_CHANGED') {
+        updateAlertBlinkStates();
+      }
+      if (msg.type === 'CALL_ACCEPTED') {
+        if (!voiceEngine.isActive) voiceEngine.startVoice(true);
+        updateAlertBlinkStates();
+        renderPatientApp();
+      }
+      if (msg.type === 'PHARMACIST_CALLING') {
+        if (msg.patientId) setSelectedPatientId(msg.patientId, false);
+        renderPatientApp(); playHospitalChime('paging');
+        document.getElementById('incoming-call-overlay').classList.remove('hidden'); updateAlertBlinkStates();
+        triggerBackgroundNotification('TELEPHARMA CARE — สายเรียกเข้า', 'เภสัชกรกำลังโทรติดต่อคุณ กรุณากดรับสาย');
+      }
+      if (msg.type === 'QUEUE_CALLED' && msg.patientId === getSelectedPatientId()) {
+        document.getElementById('overlay-queue-num').innerText = msg.queueNo;
+        document.getElementById('queue-called-overlay').classList.remove('hidden');
+        playHospitalChime('queue'); updateAlertBlinkStates();
+        triggerBackgroundNotification(`เรียกคิวหมายเลข ${msg.queueNo}`, 'ถึงคิวเข้ารับคำปรึกษาจากเภสัชกรแล้วครับ');
+      }
+      if (msg.type === 'CALL_ENDED') {
+        voiceEngine.stopVoice(false); playHospitalChime('hangup'); updateAlertBlinkStates(); renderPatientApp();
+      }
+    };
+
+    window.addEventListener('storage', () => { applyPatientLangUI(); renderPatientApp(); });
+    window.addEventListener('beforeunload', () => {
+      if (voiceEngine.isActive) { voiceEngine.stopVoice(false); setCallSession('idle', getSelectedPatientId(), 'patient', true); }
+    });
+
+    applyPatientLangUI(); renderPatientApp();
+    if (params.get('install') === '1') setTimeout(() => installToHomeScreen(), 700);
+  </script>
+</body>
+</html>
